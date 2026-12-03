@@ -35,14 +35,23 @@ jobs:
         env:
           ANDROID_SDK_ROOT: $HOME/android-sdk
 
+      - name: Install Gradle
+        run: |
+          GRADLE_VERSION=8.2
+          wget -q https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip -O /tmp/gradle.zip
+          sudo unzip -q /tmp/gradle.zip -d /opt
+          echo "GRADLE_HOME=/opt/gradle-${GRADLE_VERSION}" >> $GITHUB_ENV
+          echo "/opt/gradle-${GRADLE_VERSION}/bin" >> $GITHUB_PATH
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace --info
+        run: gradle assembleDebug --no-daemon --stacktrace --info
         env:
           ANDROID_SDK_ROOT: $HOME/android-sdk
           ANDROID_HOME: $HOME/android-sdk
+          GRADLE_USER_HOME: $HOME/.gradle
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
