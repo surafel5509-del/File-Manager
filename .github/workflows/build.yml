@@ -14,6 +14,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -46,42 +49,37 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Show environment
-        run: |
-          echo "=== PWD ==="
-          pwd
-          echo "=== ANDROID_SDK_ROOT ==="
-          echo "$ANDROID_SDK_ROOT"
-          echo "=== ANDROID_HOME ==="
-          echo "$ANDROID_HOME"
-          echo "=== SDK contents ==="
-          ls -la $HOME/android-sdk/ 2>/dev/null || echo "SDK dir not found"
-          echo "=== Gradle version ==="
-          gradle --version
-
       - name: Build Debug APK
         run: |
-          gradle assembleDebug --no-daemon --stacktrace --info 2>&1 | tee build-output.log
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee build-output.log
           echo "=== APK search ==="
           find . -name "*.apk" -type f 2>/dev/null || echo "No APK files found anywhere"
-          echo "=== Build outputs tree ==="
-          find app/build -type f 2>/dev/null | head -100 || echo "app/build empty"
         env:
           ANDROID_SDK_ROOT: $HOME/android-sdk
           ANDROID_HOME: $HOME/android-sdk
           GRADLE_USER_HOME: $HOME/.gradle
 
-      - name: Save debug info
+      - name: Commit APK to repository
+        if: success()
         run: |
-          echo "=== APK files ===" > debug-info.txt
-          find . -name "*.apk" -type f -ls 2>/dev/null >> debug-info.txt || echo "No APK files found" >> debug-info.txt
-          echo "" >> debug-info.txt
-          echo "=== Build output dir ===" >> debug-info.txt
-          find app/build -type f 2>/dev/null | head -200 >> debug-info.txt || echo "app/build empty" >> debug-info.txt
-          echo "" >> debug-info.txt
-          echo "=== Gradle output (tail) ===" >> debug-info.txt
-          tail -50 build-output.log >> debug-info.txt
-          cat debug-info.txt
+          APK_PATH=$(find . -name "*.apk" -type f 2>/dev/null | head -1)
+          if [ -n "$APK_PATH" ]; then
+            mkdir -p apks
+            cp "$APK_PATH" apks/nova-file-manager-debug.apk
+            git config user.name "GitHub Actions"
+            git config user.email "actions@github.com"
+            git add apks/nova-file-manager-debug.apk
+            git commit -m "Add built APK: $(date)" || echo "No changes to commit"
+            git push origin HEAD:${GITHUB_REF#refs/heads/}
+            echo "APK committed to repository at apks/nova-file-manager-debug.apk"
+          else
+            echo "ERROR: No APK file found to commit"
+            exit 1
+          fi
+        env:
+          ANDROID_SDK_ROOT: $HOME/android-sdk
+          ANDROID_HOME: $HOME/android-sdk
+          GRADLE_USER_HOME: $HOME/.gradle
 
       - name: Upload build log
         if: always()
@@ -90,21 +88,3 @@ jobs:
           name: build-output-log
           path: build-output.log
           retention-days: 30
-
-      - name: Upload debug info
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: debug-info
-          path: debug-info.txt
-          retention-days: 30
-
-      - name: Upload APK artifact
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: nova-file-manager-debug-apk
-          path: |
-            app/build/outputs/apk/debug/*.apk
-          retention-days: 30
-          if-no-files-found: warn
