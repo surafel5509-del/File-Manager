@@ -53,6 +53,16 @@ jobs:
           ANDROID_HOME: $HOME/android-sdk
           GRADLE_USER_HOME: $HOME/.gradle
 
+      - name: Find APK files
+        run: |
+          echo "=== Searching for APK files ==="
+          find app/build -name "*.apk" -o -name "*.aab" 2>/dev/null || echo "No APK found in app/build"
+          echo "=== Full build output tree ==="
+          find app/build -type f 2>/dev/null | head -50 || echo "app/build directory empty or missing"
+          echo "=== APK dir listing ==="
+          ls -la app/build/outputs/apk/debug/ 2>/dev/null || echo "debug apk dir not found"
+          ls -la app/build/outputs/apk/ 2>/dev/null || echo "apk dir not found"
+
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
@@ -66,9 +76,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nova-file-manager-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
           retention-days: 30
 
       - name: Print APK path
         if: success()
-        run: echo "APK built at app/build/outputs/apk/debug/app-debug.apk"
+        run: |
+          echo "APK files found:"
+          find app/build -name "*.apk" 2>/dev/null
