@@ -1,0 +1,40 @@
+<resources>
+    <!-- Nova brand palette (Material 3 tonal). -->
+    <color name="nova_primary">#6366F1</color>
+    <color name="nova_primary_container">#E0E7FF</color>
+    <color name="nova_on_primary">#FFFFFF</color>
+    <color name="nova_inverse_primary">#8A9BFF</color>
+
+    <color name="nova_secondary">#6C757D</color>
+    <color name="nova_secondary_container">#F1F5F9</color>
+    <color name="nova_on_secondary">#FFFFFF</color>
+
+    <color name="nova_tertiary">#0EA5E9</color>
+    <color name="nova_tertiary_container">#E0F2FE</color>
+    <color name="nova_on_tertiary">#FFFFFF</color>
+
+    <color name="nova_background">#FAFAFA</color>
+    <color name="nova_surface">#FFFFFF</color>
+    <color name="nova_surface_variant">#F3F4F6</color>
+    <color name="nova_on_background">#0F172A</color>
+    <color name="nova_on_surface">#0F172A</color>
+    <color name="nova_on_surface_variant">#475569</color>
+    <color name="nova_outline">#CBD5E1</color>
+    <color name="nova_outline_variant">#E2E8F0</color>
+    <color name="nova_inverse_surface">#0F172A</color>
+    <color name="nova_inverse_on_surface">#F8FAFC</color>
+    <color name="nova_scrim">#66000000</color>
+
+    <color name="nova_error_container">#FEE2E2</color>
+    <color name="nova_on_error_container">#7F1D1D</color>
+
+    <!-- Type colors -->
+    <color name="type_folder">#6366F1</color>
+    <color name="type_image">#10B981</color>
+    <color name="type_video">#EF4444</color>
+    <color name="type_audio">#A855F7</color>
+    <color name="type_document">#3B82F6</color>
+    <color name="type_apk">#F59E0B</color>
+    <color name="type_archive">#8B5CF6</color>
+    <color name="type_other">#94A3B8</color>
+</resources>

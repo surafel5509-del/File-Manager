@@ -1,0 +1,21 @@
+<resources>
+    <dimen name="screen_padding">16dp</dimen>
+    <dimen name="card_corner">16dp</dimen>
+    <dimen name="small_corner">12dp</dimen>
+    <dimen name="fab_size">56dp</dimen>
+    <dimen name="mini_fab_size">40dp</dimen>
+    <dimen name="toolbar_height">56dp</dimen>
+    <dimen name="bottom_nav_height">80dp</dimen>
+    <dimen name="item_height">72dp</dimen>
+    <dimen name="grid_item_size">140dp</dimen>
+    <dimen name="avatar_size">48dp</dimen>
+    <dimen name="icon_size">24dp</dimen>
+    <dimen name="icon_size_small">20dp</dimen>
+    <dimen name="spacing_xs">4dp</dimen>
+    <dimen name="spacing_s">8dp</dimen>
+    <dimen name="spacing_m">16dp</dimen>
+    <dimen name="spacing_l">24dp</dimen>
+    <dimen name="spacing_xl">32dp</dimen>
+    <dimen name="card_elevation">1dp</dimen>
+    <dimen name="fab_elevation">6dp</dimen>
+</resources>

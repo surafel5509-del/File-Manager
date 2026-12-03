@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/nav_graph"
+    app:startDestination="@+id/homeRoute">
+
+    <composable
+        android:id="@+id/homeRoute"
+        name="home"
+        label="@string/home_title">
+    </composable>
+
+    <composable
+        android:id="@+id/browserRoute"
+        name="browser/{path}"
+        label="@string/home_title">
+        <argument
+            android:name="path"
+            app:type="androidx.navigation.nav_type.StringType"
+            app:nullable="true" />
+    </composable>
+
+    <composable
+        android:id="@+id/detailsRoute"
+        name="details/{path}"
+        label="@string/details_title">
+        <argument
+            android:name="path"
+            app:type="androidx.navigation.nav_type.StringType" />
+    </composable>
+
+    <composable
+        android:id="@+id/searchRoute"
+        name="search"
+        label="@string/action_search">
+    </composable>
+
+    <composable
+        android:id="@+id/recentRoute"
+        name="recent"
+        label="@string/recent_title">
+    </composable>
+
+    <composable
+        android:id="@+id/favoritesRoute"
+        name="favorites"
+        label="@string/nav_favorites">
+    </composable>
+
+    <composable
+        android:id="@+id/settingsRoute"
+        name="settings"
+        label="@string/settings_title">
+    </composable>
+
+</navigation>

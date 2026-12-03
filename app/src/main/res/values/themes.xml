@@ -1,0 +1,39 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme (Light). -->
+    <style name="Theme.NovaFileManager" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/nova_primary</item>
+        <item name="colorPrimaryContainer">@color/nova_primary_container</item>
+        <item name="colorSecondary">@color/nova_secondary</item>
+        <item name="colorSecondaryContainer">@color/nova_secondary_container</item>
+        <item name="colorTertiary">@color/nova_tertiary</item>
+        <item name="colorTertiaryContainer">@color/nova_tertiary_container</item>
+        <item name="colorBackground">@color/nova_background</item>
+        <item name="colorSurface">@color/nova_surface</item>
+        <item name="colorSurfaceVariant">@color/nova_surface_variant</item>
+        <item name="colorOnPrimary">@color/nova_on_primary</item>
+        <item name="colorOnSecondary">@color/nova_on_secondary</item>
+        <item name="colorOnTertiary">@color/nova_on_tertiary</item>
+        <item name="colorOnBackground">@color/nova_on_background</item>
+        <item name="colorOnSurface">@color/nova_on_surface</item>
+        <item name="colorOnSurfaceVariant">@color/nova_on_surface_variant</item>
+        <item name="colorOutline">@color/nova_outline</item>
+        <item name="colorOutlineVariant">@color/nova_outline_variant</item>
+        <item name="colorInverseSurface">@color/nova_inverse_surface</item>
+        <item name="colorInverseOnSurface">@color/nova_inverse_on_surface</item>
+        <item name="colorInversePrimary">@color/nova_inverse_primary</item>
+        <item name="colorErrorContainer">@color/nova_error_container</item>
+        <item name="colorOnErrorContainer">@color/nova_on_error_container</item>
+        <item name="colorScrim">@color/nova_scrim</item>
+        <item name="android:windowBackground">@color/nova_background</item>
+        <item name="android:statusBarColor" tools:targetApi="lollipop">@color/nova_background</item>
+        <item name="android:navigationBarColor" tools:targetApi="lollipop">@color/nova_background</item>
+        <item name="windowActionModeOverlay">true</item>
+        <item name="actionModeBackground">@color/nova_surface_variant</item>
+    </style>
+
+    <style name="Theme.NovaFileManager.Splash" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@drawable/splash_background</item>
+        <item name="android:statusBarColor">@color/nova_primary</item>
+        <item name="android:navigationBarColor">@color/nova_primary</item>
+    </style>
+</resources>
