@@ -58,17 +58,6 @@ jobs:
           ANDROID_HOME: $HOME/android-sdk
           GRADLE_USER_HOME: $HOME/.gradle
 
-      - name: Copy APK to known location
-        run: |
-          APK_PATH=$(find . -name "*.apk" -type f 2>/dev/null | head -1)
-          if [ -n "$APK_PATH" ]; then
-            cp "$APK_PATH" ./nova-file-manager-debug.apk
-            echo "APK copied to ./nova-file-manager-debug.apk"
-            echo "APK_PATH=$APK_PATH" >> $GITHUB_ENV
-          else
-            echo "WARNING: No APK file found to copy"
-          fi
-
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
@@ -82,15 +71,17 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nova-file-manager-debug-apk
-          path: ./nova-file-manager-debug.apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            nova-file-manager-debug.apk
           retention-days: 30
 
       - name: Print APK path
         if: success()
         run: |
+          echo "=== Final APK search ==="
+          find . -name "*.apk" -type f 2>/dev/null || echo "No APK files found"
           if [ -f "./nova-file-manager-debug.apk" ]; then
             echo "APK available at: ./nova-file-manager-debug.apk"
             ls -la ./nova-file-manager-debug.apk
-          else
-            echo "No APK file found at expected location"
           fi
