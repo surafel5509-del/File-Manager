@@ -15,7 +15,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
           fetch-depth: 0
 
       - name: Set up JDK 17
@@ -59,24 +58,23 @@ jobs:
           ANDROID_HOME: $HOME/android-sdk
           GRADLE_USER_HOME: $HOME/.gradle
 
-      - name: Commit APK to repository
+      - name: Create release and upload APK
         if: success()
         run: |
           APK_PATH=$(find . -name "*.apk" -type f 2>/dev/null | head -1)
-          if [ -n "$APK_PATH" ]; then
-            mkdir -p apks
-            cp "$APK_PATH" apks/nova-file-manager-debug.apk
-            git config user.name "GitHub Actions"
-            git config user.email "actions@github.com"
-            git add apks/nova-file-manager-debug.apk
-            git commit -m "Add built APK: $(date)" || echo "No changes to commit"
-            git push origin HEAD:${GITHUB_REF#refs/heads/}
-            echo "APK committed to repository at apks/nova-file-manager-debug.apk"
-          else
-            echo "ERROR: No APK file found to commit"
+          if [ -z "$APK_PATH" ]; then
+            echo "ERROR: No APK file found"
             exit 1
           fi
+          echo "Found APK: $APK_PATH"
+          TAG="v1.0.0-$(date +%Y%m%d-%H%M%S)"
+          gh release create "$TAG" "$APK_PATH" \
+            --title "Nova File Manager $TAG" \
+            --generated-notes \
+            --repo surafel5509-del/File-Manager
+          echo "Release created: $TAG with APK uploaded"
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ANDROID_SDK_ROOT: $HOME/android-sdk
           ANDROID_HOME: $HOME/android-sdk
           GRADLE_USER_HOME: $HOME/.gradle
