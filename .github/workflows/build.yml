@@ -46,9 +46,22 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Show environment
+        run: |
+          echo "=== PWD ==="
+          pwd
+          echo "=== ANDROID_SDK_ROOT ==="
+          echo "$ANDROID_SDK_ROOT"
+          echo "=== ANDROID_HOME ==="
+          echo "$ANDROID_HOME"
+          echo "=== SDK contents ==="
+          ls -la $HOME/android-sdk/ 2>/dev/null || echo "SDK dir not found"
+          echo "=== Gradle version ==="
+          gradle --version
+
       - name: Build Debug APK
         run: |
-          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee build-output.log
+          gradle assembleDebug --no-daemon --stacktrace --info 2>&1 | tee build-output.log
           echo "=== APK search ==="
           find . -name "*.apk" -type f 2>/dev/null || echo "No APK files found anywhere"
           echo "=== Build outputs tree ==="
@@ -58,13 +71,17 @@ jobs:
           ANDROID_HOME: $HOME/android-sdk
           GRADLE_USER_HOME: $HOME/.gradle
 
-      - name: Save APK search results
+      - name: Save debug info
         run: |
-          echo "=== APK files found ===" > apk-search-results.txt
-          find . -name "*.apk" -type f -ls 2>/dev/null >> apk-search-results.txt || echo "No APK files found" >> apk-search-results.txt
-          echo "=== All build output files ===" >> apk-search-results.txt
-          find app/build -type f 2>/dev/null | head -200 >> apk-search-results.txt || echo "app/build empty" >> apk-search-results.txt
-          cat apk-search-results.txt
+          echo "=== APK files ===" > debug-info.txt
+          find . -name "*.apk" -type f -ls 2>/dev/null >> debug-info.txt || echo "No APK files found" >> debug-info.txt
+          echo "" >> debug-info.txt
+          echo "=== Build output dir ===" >> debug-info.txt
+          find app/build -type f 2>/dev/null | head -200 >> debug-info.txt || echo "app/build empty" >> debug-info.txt
+          echo "" >> debug-info.txt
+          echo "=== Gradle output (tail) ===" >> debug-info.txt
+          tail -50 build-output.log >> debug-info.txt
+          cat debug-info.txt
 
       - name: Upload build log
         if: always()
@@ -74,12 +91,12 @@ jobs:
           path: build-output.log
           retention-days: 30
 
-      - name: Upload APK search results
+      - name: Upload debug info
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: apk-search-results
-          path: apk-search-results.txt
+          name: debug-info
+          path: debug-info.txt
           retention-days: 30
 
       - name: Upload APK artifact
