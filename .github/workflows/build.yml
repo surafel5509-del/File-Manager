@@ -48,7 +48,7 @@ jobs:
 
       - name: Build Debug APK
         run: |
-          gradle assembleDebug --no-daemon --stacktrace --info 2>&1 | tee build-output.log
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee build-output.log
           echo "=== APK search ==="
           find . -name "*.apk" -type f 2>/dev/null || echo "No APK files found anywhere"
           echo "=== Build outputs tree ==="
@@ -58,12 +58,28 @@ jobs:
           ANDROID_HOME: $HOME/android-sdk
           GRADLE_USER_HOME: $HOME/.gradle
 
+      - name: Save APK search results
+        run: |
+          echo "=== APK files found ===" > apk-search-results.txt
+          find . -name "*.apk" -type f -ls 2>/dev/null >> apk-search-results.txt || echo "No APK files found" >> apk-search-results.txt
+          echo "=== All build output files ===" >> apk-search-results.txt
+          find app/build -type f 2>/dev/null | head -200 >> apk-search-results.txt || echo "app/build empty" >> apk-search-results.txt
+          cat apk-search-results.txt
+
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: build-output-log
           path: build-output.log
+          retention-days: 30
+
+      - name: Upload APK search results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-search-results
+          path: apk-search-results.txt
           retention-days: 30
 
       - name: Upload APK artifact
@@ -73,15 +89,5 @@ jobs:
           name: nova-file-manager-debug-apk
           path: |
             app/build/outputs/apk/debug/*.apk
-            nova-file-manager-debug.apk
           retention-days: 30
-
-      - name: Print APK path
-        if: success()
-        run: |
-          echo "=== Final APK search ==="
-          find . -name "*.apk" -type f 2>/dev/null || echo "No APK files found"
-          if [ -f "./nova-file-manager-debug.apk" ]; then
-            echo "APK available at: ./nova-file-manager-debug.apk"
-            ls -la ./nova-file-manager-debug.apk
-          fi
+          if-no-files-found: warn
