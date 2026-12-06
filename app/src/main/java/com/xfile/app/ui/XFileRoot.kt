@@ -42,8 +42,10 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -101,6 +103,10 @@ private sealed interface Overlay {
     data class CategoryFiles(val category: FileCategory) : Overlay
     data object Search : Overlay
     data object Analyzer : Overlay
+    data object Vault : Overlay
+    data object Duplicates : Overlay
+    data object Apps : Overlay
+    data class ZipBrowser(val item: FileItem) : Overlay
     data class Images(val items: List<FileItem>, val index: Int) : Overlay
     data class Video(val item: FileItem) : Overlay
     data class Audio(val playlist: List<FileItem>, val index: Int) : Overlay
@@ -161,6 +167,31 @@ fun XFileRoot(vm: FileViewModel) {
         vm.refreshAll()
     }
 
+    val safLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            } catch (e: Exception) {
+                // non-fatal: path resolution below may still work
+            }
+            val path = resolveTreeUriToPath(uri, vm.repo.volumes())
+            if (path != null) {
+                vm.addSafFolder(path)
+            } else {
+                vm.showMessage("Could not resolve that folder — try granting “All files” access")
+            }
+        }
+    }
+
+    fun launchFolderPicker() {
+        safLauncher.launch(null)
+    }
+
     fun requestMediaPermissions() {
         val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(
@@ -203,6 +234,20 @@ fun XFileRoot(vm: FileViewModel) {
         }
     }
 
+    LaunchedEffect(state.pendingUndo?.token) {
+        val undo = state.pendingUndo ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = "Moved ${undo.items.size} item(s) to trash",
+            actionLabel = "Undo",
+            duration = SnackbarDuration.Long,
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            vm.undoLastTrash()
+        } else {
+            vm.clearPendingUndo()
+        }
+    }
+
     fun siblingPlaylist(item: FileItem, kind: FileKind): List<FileItem> {
         val parent = File(item.path).parentFile?.absolutePath ?: return listOf(item)
         val candidates = (state.items + state.categoryItems + state.searchResults)
@@ -213,6 +258,7 @@ fun XFileRoot(vm: FileViewModel) {
 
     fun openFile(item: FileItem) {
         when (item.kind) {
+            FileKind.FOLDER -> openFolder(item.path)
             FileKind.IMAGE -> {
                 val playlist = siblingPlaylist(item, FileKind.IMAGE)
                 val idx = playlist.indexOfFirst { it.path == item.path }.coerceAtLeast(0)
@@ -302,6 +348,14 @@ fun XFileRoot(vm: FileViewModel) {
                     onBack = { overlay = null },
                     onOpenFile = { openFile(it) },
                 )
+                Overlay.Vault -> com.xfile.app.ui.screens.VaultScreen(vm = vm, onBack = { overlay = null })
+                Overlay.Duplicates -> com.xfile.app.ui.screens.DuplicatesScreen(vm = vm, onBack = { overlay = null })
+                Overlay.Apps -> com.xfile.app.ui.screens.AppsScreen(vm = vm, onBack = { overlay = null })
+                is Overlay.ZipBrowser -> com.xfile.app.ui.screens.ZipBrowserScreen(
+                    vm = vm,
+                    zipItem = currentOverlay.item,
+                    onBack = { overlay = null },
+                )
                 is Overlay.Images -> ImageViewerScreen(
                     images = currentOverlay.items,
                     initialIndex = currentOverlay.index,
@@ -347,6 +401,10 @@ fun XFileRoot(vm: FileViewModel) {
                                     onOpenTrash = { tab = Tab.TRASH },
                                     onOpenAnalyzer = { overlay = Overlay.Analyzer },
                                     onSearchClick = { overlay = Overlay.Search },
+                                    onOpenVault = { overlay = Overlay.Vault },
+                                    onOpenDuplicates = { overlay = Overlay.Duplicates },
+                                    onOpenApps = { overlay = Overlay.Apps },
+                                    onOpenFolderPicker = { launchFolderPicker() },
                                 )
                                 Tab.FILES -> BrowseScreen(
                                     vm = vm,
@@ -361,6 +419,8 @@ fun XFileRoot(vm: FileViewModel) {
                                 Tab.SETTINGS -> SettingsScreen(
                                     vm = vm,
                                     onOpenTrash = { tab = Tab.TRASH },
+                                    onOpenVault = { overlay = Overlay.Vault },
+                                    onOpenFolderPicker = { launchFolderPicker() },
                                 )
                             }
                         }
@@ -384,8 +444,41 @@ fun XFileRoot(vm: FileViewModel) {
                 vm.shareItem(item)
                 archiveItem = null
             },
+            onBrowse = if (item.extension == "zip") {
+                {
+                    archiveItem = null
+                    overlay = Overlay.ZipBrowser(item)
+                }
+            } else {
+                null
+            },
         )
     }
+}
+
+/** Maps a SAF tree URI (e.g. `primary:DCIM/Camera`) back to a real file path. */
+private fun resolveTreeUriToPath(
+    uri: android.net.Uri,
+    volumes: List<com.xfile.app.data.StorageVolumeInfo>,
+): String? {
+    val docId = try {
+        android.provider.DocumentsContract.getTreeDocumentId(uri)
+    } catch (e: Exception) {
+        return null
+    }
+    val parts = docId.split(":", limit = 2)
+    val volumeId = parts.getOrNull(0) ?: return null
+    val relative = parts.getOrNull(1) ?: ""
+    val rootPath = when {
+        volumeId == "primary" ->
+            volumes.firstOrNull { it.isPrimary }?.path
+                ?: Environment.getExternalStorageDirectory().absolutePath
+        else ->
+            volumes.firstOrNull { it.path.endsWith("/$volumeId") || it.path.contains("/$volumeId/") }?.path
+                ?: return null
+    }
+    val full = if (relative.isBlank()) rootPath else File(rootPath, relative).absolutePath
+    return if (File(full).exists()) full else null
 }
 
 @Composable

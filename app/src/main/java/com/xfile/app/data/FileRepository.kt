@@ -12,6 +12,7 @@ import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -291,6 +292,7 @@ class FileRepository(private val context: Context) {
         destDir.mkdirs()
         var done = 0
         sources.forEachIndexed { index, src ->
+            ensureActive()
             if (!src.exists()) {
                 done++
                 return@forEachIndexed
@@ -391,6 +393,7 @@ class FileRepository(private val context: Context) {
             val outFile = uniqueDestination(destDir, zipName)
             ZipOutputStream(BufferedOutputStream(FileOutputStream(outFile))).use { zos ->
                 sources.forEachIndexed { index, src ->
+                    ensureActive()
                     if (src.exists()) addToZip(src, src.name, zos)
                     onProgress(OperationProgress("Compressing…", index + 1, sources.size, src.name))
                 }
@@ -427,6 +430,7 @@ class FileRepository(private val context: Context) {
             ZipInputStream(BufferedInputStream(FileInputStream(zipFile))).use { zis ->
                 var entry = zis.nextEntry
                 while (entry != null) {
+                    ensureActive()
                     // Zip-slip guard
                     val dest = File(destDir, entry.name)
                     val destCanonical = dest.canonicalPath
@@ -464,36 +468,51 @@ class FileRepository(private val context: Context) {
 
     private fun trashMetaFile(trashed: File) = File(trashed.parentFile, trashed.name + ".xfilemeta")
 
-    suspend fun moveToTrash(sources: List<File>): Int = withContext(Dispatchers.IO) {
-        var moved = 0
+    suspend fun moveToTrash(sources: List<File>): List<TrashItem> = withContext(Dispatchers.IO) {
+        val trashed = mutableListOf<TrashItem>()
         for (src in sources) {
             if (!src.exists()) continue
             if (src.absolutePath.contains("/.XFileTrash/")) {
-                if (src.deleteRecursivelySafe()) moved++
+                src.deleteRecursivelySafe()
                 continue
             }
+            // Capture metadata before the move (the source path disappears after)
+            val originalPath = src.absolutePath
+            val name = src.name
+            val isDir = src.isDirectory
+            val size = if (isDir) computeSize(src) else src.length()
+            val ext = FileFormatters.extensionOf(name)
             try {
                 val trashDir = trashDirFor(src.absolutePath)
-                val dest = uniqueDestination(trashDir, src.name)
+                val dest = uniqueDestination(trashDir, name)
                 val ok = if (src.renameTo(dest)) true else copyRecursive(src, dest) && src.deleteRecursivelySafe()
                 if (ok) {
+                    val now = System.currentTimeMillis()
                     val meta = trashMetaFile(dest)
                     meta.writeText(
                         listOf(
-                            src.absolutePath,
-                            System.currentTimeMillis().toString(),
-                            src.isDirectory.toString(),
-                            if (src.isDirectory) "0" else src.length().toString(),
-                            FileFormatters.extensionOf(src.name),
+                            originalPath,
+                            now.toString(),
+                            isDir.toString(),
+                            size.toString(),
+                            ext,
                         ).joinToString("\n")
                     )
-                    moved++
+                    trashed += TrashItem(
+                        name = dest.name,
+                        originalPath = originalPath,
+                        trashPath = dest.absolutePath,
+                        deletedAt = now,
+                        size = size,
+                        isDirectory = isDir,
+                        extension = ext,
+                    )
                 }
             } catch (e: Exception) {
                 // skip this item
             }
         }
-        moved
+        trashed
     }
 
     suspend fun listTrash(): List<TrashItem> = withContext(Dispatchers.IO) {
@@ -766,5 +785,358 @@ class FileRepository(private val context: Context) {
             // keep fallback
         }
         return name
+    }
+
+    // ------------------------------------------------------------- private vault
+
+    fun vaultDir(): File = File(primaryRoot(), ".XFileVault")
+
+    fun isVaultPath(path: String): Boolean =
+        path.startsWith(vaultDir().absolutePath + File.separator) || path == vaultDir().absolutePath
+
+    fun ensureVault(): File {
+        val dir = vaultDir()
+        dir.mkdirs()
+        // Keep vault contents out of gallery/media apps
+        val nomedia = File(dir, ".nomedia")
+        if (!nomedia.exists()) {
+            try {
+                nomedia.createNewFile()
+            } catch (e: Exception) {
+                // best effort
+            }
+        }
+        return dir
+    }
+
+    suspend fun vaultItems(): List<FileItem> = withContext(Dispatchers.IO) {
+        val dir = vaultDir()
+        if (!dir.exists()) return@withContext emptyList()
+        val items = dir.listFiles()?.filter { it.name != ".nomedia" }?.map { it.toFileItem() } ?: emptyList()
+        items.sortedBy { it.name.lowercase(Locale.US) }
+    }
+
+    suspend fun moveToVault(sources: List<File>): Int = withContext(Dispatchers.IO) {
+        val vault = ensureVault()
+        var moved = 0
+        for (src in sources) {
+            if (!src.exists() || isVaultPath(src.absolutePath)) continue
+            val dest = uniqueDestination(vault, src.name)
+            val ok = if (src.renameTo(dest)) true else copyRecursive(src, dest) && src.deleteRecursivelySafe()
+            if (ok) moved++
+        }
+        moved
+    }
+
+    suspend fun moveOutOfVault(sources: List<File>, destDir: File): Int = withContext(Dispatchers.IO) {
+        destDir.mkdirs()
+        var moved = 0
+        for (src in sources) {
+            if (!src.exists()) continue
+            val dest = uniqueDestination(destDir, src.name)
+            val ok = if (src.renameTo(dest)) true else copyRecursive(src, dest) && src.deleteRecursivelySafe()
+            if (ok) moved++
+        }
+        moved
+    }
+
+    suspend fun deleteVaultDir(): Boolean = withContext(Dispatchers.IO) {
+        vaultDir().deleteRecursivelySafe()
+    }
+
+    // ---------------------------------------------------------- duplicate finder
+
+    suspend fun findDuplicates(
+        onProgress: (OperationProgress) -> Unit,
+    ): List<DuplicateGroup> = withContext(Dispatchers.IO) {
+        val root = primaryRoot()
+        val bySize = mutableMapOf<Long, MutableList<File>>()
+        var visited = 0
+        val stack = mutableListOf(root)
+        while (stack.isNotEmpty() && visited < 100_000) {
+            val dir = stack.removeAt(stack.lastIndex)
+            val kids = dir.listFiles() ?: continue
+            for (k in kids) {
+                visited++
+                if (k.isDirectory) {
+                    if (!k.name.startsWith(".") && k.name != ".XFileTrash") stack.add(k)
+                } else if (k.length() > 0) {
+                    bySize.getOrPut(k.length()) { mutableListOf() }.add(k)
+                }
+            }
+            if (visited % 5000 == 0) {
+                onProgress(OperationProgress("Scanning for duplicates…", visited, 100_000))
+            }
+        }
+        val sameSize = bySize.values.filter { it.size > 1 }
+        val groups = mutableListOf<DuplicateGroup>()
+        sameSize.forEachIndexed { index, files ->
+            ensureActive()
+            onProgress(OperationProgress("Comparing identical sizes…", index + 1, sameSize.size))
+            val byHash = mutableMapOf<String, MutableList<File>>()
+            for (f in files) {
+                val hash = hash(f, "MD5") ?: continue
+                byHash.getOrPut(hash) { mutableListOf() }.add(f)
+            }
+            byHash.values.filter { it.size > 1 }.forEach { dupes ->
+                groups += DuplicateGroup(
+                    items = dupes.map { it.toFileItem() }.sortedBy { it.path },
+                    size = dupes.first().length(),
+                    hash = byHash.entries.firstOrNull { it.value == dupes }?.key ?: "",
+                )
+            }
+        }
+        groups.sortedByDescending { it.wastedBytes }
+    }
+
+    // --------------------------------------------------------------- apps manager
+
+    suspend fun installedApps(includeSystem: Boolean = false): List<AppInfoItem> = withContext(Dispatchers.IO) {
+        val pm = context.packageManager
+        val apps = try {
+            pm.getInstalledApplications(0)
+        } catch (e: Exception) {
+            emptyList()
+        }
+        apps.filter { app ->
+            val isSystem = (app.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+            includeSystem || !isSystem
+        }.map { app ->
+            val pkgInfo = try {
+                pm.getPackageInfo(app.packageName, 0)
+            } catch (e: Exception) {
+                null
+            }
+            AppInfoItem(
+                label = pm.getApplicationLabel(app).toString(),
+                packageName = app.packageName,
+                sourceApkPath = app.sourceDir ?: "",
+                versionName = pkgInfo?.versionName ?: "",
+                isSystemApp = (app.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0,
+                firstInstallTime = pkgInfo?.firstInstallTime ?: 0L,
+                lastUpdateTime = pkgInfo?.lastUpdateTime ?: 0L,
+            )
+        }.sortedBy { it.label.lowercase(Locale.US) }
+    }
+
+    fun appIconBitmap(packageName: String, sizePx: Int = 144): android.graphics.Bitmap? {
+        return try {
+            val drawable = context.packageManager.getApplicationIcon(packageName)
+            val bmp = android.graphics.Bitmap.createBitmap(sizePx, sizePx, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            drawable.setBounds(0, 0, sizePx, sizePx)
+            drawable.draw(canvas)
+            bmp
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    fun openApp(packageName: String): Boolean {
+        val intent = context.packageManager.getLaunchIntentForPackage(packageName)
+        if (intent == null) return false
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            context.startActivity(intent)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    fun openAppInfo(packageName: String) {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:$packageName")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }
+
+    fun uninstallApp(packageName: String) {
+        val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }
+
+    suspend fun extractApk(app: AppInfoItem, destDir: File): File? = withContext(Dispatchers.IO) {
+        try {
+            val src = File(app.sourceApkPath)
+            if (!src.exists()) return@withContext null
+            destDir.mkdirs()
+            val safeLabel = app.label.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifBlank { app.packageName }
+            val dest = uniqueDestination(destDir, "$safeLabel.apk")
+            if (copyRecursive(src, dest)) dest else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    // ---------------------------------------------------------------- zip browser
+
+    suspend fun listZipEntries(zipFile: File): List<ZipEntryInfo> = withContext(Dispatchers.IO) {
+        val out = mutableListOf<ZipEntryInfo>()
+        try {
+            java.util.zip.ZipFile(zipFile).use { zip ->
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val e = entries.nextElement()
+                    out += ZipEntryInfo(
+                        name = e.name,
+                        size = e.size,
+                        isDirectory = e.isDirectory,
+                        compressedSize = e.compressedSize,
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            // unreadable archive -> empty list
+        }
+        out
+    }
+
+    suspend fun extractZipEntries(
+        zipFile: File,
+        entryNames: Set<String>,
+        destDir: File,
+        onProgress: (OperationProgress) -> Unit,
+    ): Int = withContext(Dispatchers.IO) {
+        var count = 0
+        try {
+            destDir.mkdirs()
+            java.util.zip.ZipFile(zipFile).use { zip ->
+                val entries = zip.entries()
+                val total = entryNames.size.coerceAtLeast(1)
+                while (entries.hasMoreElements()) {
+                    ensureActive()
+                    val entry = entries.nextElement()
+                    if (entry.name !in entryNames) continue
+                    val dest = File(destDir, entry.name)
+                    if (!dest.canonicalPath.startsWith(destDir.canonicalPath + File.separator) &&
+                        dest.canonicalPath != destDir.canonicalPath
+                    ) {
+                        continue
+                    }
+                    if (entry.isDirectory) {
+                        dest.mkdirs()
+                    } else {
+                        dest.parentFile?.mkdirs()
+                        val target = if (dest.exists()) uniqueDestination(destDir, entry.name) else dest
+                        zip.getInputStream(entry).use { input ->
+                            FileOutputStream(target).use { out ->
+                                input.copyTo(BufferedOutputStream(out), 64 * 1024)
+                            }
+                        }
+                        count++
+                        onProgress(OperationProgress("Extracting…", count, total, entry.name))
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            // partial extraction reported via count
+        }
+        count
+    }
+
+    // ------------------------------------------------------------ folder analysis
+
+    /** Largest folders (by cumulative size) on the primary volume. */
+    suspend fun largestFolders(limit: Int = 25): List<FileItem> = withContext(Dispatchers.IO) {
+        val root = primaryRoot()
+        val sizes = mutableMapOf<String, Long>()
+        val dirPaths = mutableMapOf<String, File>()
+        var visited = 0
+        val stack = mutableListOf(root)
+        while (stack.isNotEmpty() && visited < 100_000) {
+            val dir = stack.removeAt(stack.lastIndex)
+            dirPaths[dir.absolutePath] = dir
+            val kids = dir.listFiles() ?: continue
+            for (k in kids) {
+                visited++
+                if (k.isDirectory) {
+                    if (!k.name.startsWith(".") && k.name != ".XFileTrash") stack.add(k)
+                } else {
+                    var parent = k.parentFile
+                    while (parent != null) {
+                        val key = parent.absolutePath
+                        sizes[key] = (sizes[key] ?: 0L) + k.length()
+                        if (parent.absolutePath == root.absolutePath) break
+                        parent = parent.parentFile
+                    }
+                }
+            }
+        }
+        sizes.entries
+            .filter { it.key != root.absolutePath }
+            .sortedByDescending { it.value }
+            .take(limit)
+            .mapNotNull { (path, size) ->
+                val f = dirPaths[path] ?: File(path)
+                if (f.exists()) {
+                    FileItem(
+                        name = f.name.ifBlank { path },
+                        path = path,
+                        isDirectory = true,
+                        size = size,
+                        modified = f.lastModified(),
+                        extension = "",
+                    )
+                } else {
+                    null
+                }
+            }
+    }
+
+    // --------------------------------------------------------------- media metadata
+
+    fun imageExif(file: File): Map<String, String> {
+        val out = linkedMapOf<String, String>()
+        try {
+            val exif = android.media.ExifInterface(file.absolutePath)
+            fun add(label: String, tag: String) {
+                val v = exif.getAttribute(tag)?.trim()
+                if (!v.isNullOrEmpty()) out[label] = v
+            }
+            add("Camera", android.media.ExifInterface.TAG_MAKE)
+            add("Model", android.media.ExifInterface.TAG_MODEL)
+            add("Taken", android.media.ExifInterface.TAG_DATETIME_ORIGINAL)
+            add("Software", android.media.ExifInterface.TAG_SOFTWARE)
+            add("ISO", android.media.ExifInterface.TAG_ISOSPEED_RATINGS)
+            add("Focal length", android.media.ExifInterface.TAG_FOCAL_LENGTH)
+            add("Aperture", android.media.ExifInterface.TAG_F_NUMBER)
+            add("Exposure", android.media.ExifInterface.TAG_EXPOSURE_TIME)
+            val w = exif.getAttributeInt(android.media.ExifInterface.TAG_IMAGE_WIDTH, 0)
+            val h = exif.getAttributeInt(android.media.ExifInterface.TAG_IMAGE_LENGTH, 0)
+            if (w > 0 && h > 0) out["Dimensions"] = "$w × $h"
+            val latLong = FloatArray(2)
+            if (exif.getLatLong(latLong)) {
+                out["GPS"] = String.format(Locale.US, "%.5f, %.5f", latLong[0], latLong[1])
+            }
+        } catch (e: Exception) {
+            // no EXIF available
+        }
+        return out
+    }
+
+    fun audioMetadata(file: File): AudioMeta {
+        val retriever = android.media.MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(file.absolutePath)
+            fun str(key: Int): String? =
+                retriever.extractMetadata(key)?.takeIf { it.isNotBlank() }
+            val duration = str(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val bitrate = (str(android.media.MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull() ?: 0) / 1000
+            AudioMeta(
+                title = str(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE),
+                artist = str(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST),
+                album = str(android.media.MediaMetadataRetriever.METADATA_KEY_ALBUM),
+                durationMs = duration,
+                bitrateKbps = bitrate,
+            )
+        } catch (e: Exception) {
+            AudioMeta()
+        } finally {
+            retriever.release()
+        }
     }
 }

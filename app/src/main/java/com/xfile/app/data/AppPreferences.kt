@@ -36,6 +36,18 @@ class AppPreferences(context: Context) {
     private val _limitedMode = MutableStateFlow(prefs.getBoolean(KEY_LIMITED, false))
     val limitedMode: StateFlow<Boolean> = _limitedMode.asStateFlow()
 
+    private val _groupByDate = MutableStateFlow(prefs.getBoolean(KEY_GROUP_DATE, false))
+    val groupByDate: StateFlow<Boolean> = _groupByDate.asStateFlow()
+
+    private val _vaultPinHash = MutableStateFlow(prefs.getString(KEY_VAULT_PIN, null))
+    val vaultPinHash: StateFlow<String?> = _vaultPinHash.asStateFlow()
+
+    private val _safFolders = MutableStateFlow(safFoldersInit())
+    val safFolders: StateFlow<Set<String>> = _safFolders.asStateFlow()
+
+    private fun safFoldersInit(): Set<String> =
+        prefs.getStringSet(KEY_SAF_FOLDERS, emptySet())?.toSet() ?: emptySet()
+
     private fun themeModeInit(): ThemeMode =
         runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME, ThemeMode.SYSTEM.name)!!) }.getOrDefault(ThemeMode.SYSTEM)
 
@@ -95,6 +107,34 @@ class AppPreferences(context: Context) {
         prefs.edit().remove(KEY_FAVORITES).apply()
     }
 
+    fun setGroupByDate(enabled: Boolean) {
+        _groupByDate.value = enabled
+        prefs.edit().putBoolean(KEY_GROUP_DATE, enabled).apply()
+    }
+
+    fun setVaultPinHash(hash: String?) {
+        _vaultPinHash.value = hash
+        if (hash == null) {
+            prefs.edit().remove(KEY_VAULT_PIN).apply()
+        } else {
+            prefs.edit().putString(KEY_VAULT_PIN, hash).apply()
+        }
+    }
+
+    fun addSafFolder(path: String) {
+        val current = _safFolders.value.toMutableSet()
+        current.add(path)
+        _safFolders.value = current
+        prefs.edit().putStringSet(KEY_SAF_FOLDERS, current).apply()
+    }
+
+    fun removeSafFolder(path: String) {
+        val current = _safFolders.value.toMutableSet()
+        current.remove(path)
+        _safFolders.value = current
+        prefs.edit().putStringSet(KEY_SAF_FOLDERS, current).apply()
+    }
+
     companion object {
         private const val KEY_THEME = "theme_mode"
         private const val KEY_DYNAMIC = "dynamic_color"
@@ -104,5 +144,8 @@ class AppPreferences(context: Context) {
         private const val KEY_FAVORITES = "favorites"
         private const val KEY_ONBOARDED = "onboarding_done"
         private const val KEY_LIMITED = "limited_mode"
+        private const val KEY_GROUP_DATE = "group_by_date"
+        private const val KEY_VAULT_PIN = "vault_pin_hash"
+        private const val KEY_SAF_FOLDERS = "saf_folders"
     }
 }

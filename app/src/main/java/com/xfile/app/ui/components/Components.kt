@@ -596,6 +596,8 @@ fun PropertiesDialog(
     onComputeHash: (String) -> Unit,
     onToggleFavorite: () -> Unit,
     onDismiss: () -> Unit,
+    exif: Map<String, String>? = null,
+    audio: com.xfile.app.data.AudioMeta? = null,
 ) {
     var algo by remember { mutableStateOf("SHA-256") }
     AlertDialog(
@@ -635,6 +637,22 @@ fun PropertiesDialog(
                             if (isEmpty()) append("None")
                         }.trim(),
                     )
+                    if (audio != null && (audio.title != null || audio.artist != null || audio.durationMs > 0)) {
+                        Spacer(Modifier.height(10.dp))
+                        Text("Audio details", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        audio.title?.let { PropertyRow("Title", it) }
+                        audio.artist?.let { PropertyRow("Artist", it) }
+                        audio.album?.let { PropertyRow("Album", it) }
+                        if (audio.durationMs > 0) PropertyRow("Duration", FileFormatters.duration(audio.durationMs))
+                        if (audio.bitrateKbps > 0) PropertyRow("Bitrate", "${audio.bitrateKbps} kbps")
+                    }
+                    if (!exif.isNullOrEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text("Photo details", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        exif.forEach { (label, value) -> PropertyRow(label, value) }
+                    }
                     if (!item.isDirectory) {
                         Spacer(Modifier.height(10.dp))
                         Text("Checksum", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -698,6 +716,7 @@ fun ArchiveDialog(
     onDismiss: () -> Unit,
     onExtractHere: () -> Unit,
     onShare: () -> Unit,
+    onBrowse: (() -> Unit)? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -722,8 +741,13 @@ fun ArchiveDialog(
             }
         },
         confirmButton = {
-            if (item.extension == "zip") {
-                Button(onClick = onExtractHere) { Text("Extract here") }
+            Row {
+                if (onBrowse != null) {
+                    TextButton(onClick = onBrowse) { Text("Browse contents") }
+                }
+                if (item.extension == "zip") {
+                    Button(onClick = onExtractHere) { Text("Extract here") }
+                }
             }
         },
         dismissButton = {
@@ -736,7 +760,7 @@ fun ArchiveDialog(
 }
 
 @Composable
-fun OperationIndicator(title: String, fraction: Float, currentFile: String) {
+fun OperationIndicator(title: String, fraction: Float, currentFile: String, onCancel: (() -> Unit)? = null) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         shape = RoundedCornerShape(20.dp),
@@ -761,6 +785,15 @@ fun OperationIndicator(title: String, fraction: Float, currentFile: String) {
                 }
                 if (fraction > 0f) {
                     Text("${(fraction * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
+                }
+                if (onCancel != null) {
+                    Spacer(Modifier.width(6.dp))
+                    androidx.compose.material3.IconButton(onClick = onCancel, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            androidx.compose.material.icons.Icons.Filled.Close,
+                            contentDescription = "Cancel operation",
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))

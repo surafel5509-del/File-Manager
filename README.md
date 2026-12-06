@@ -5,6 +5,10 @@ built with Kotlin and Jetpack Compose (Material 3). Browse everything on your ph
 organise by category, compress archives, recover deleted files and free up space —
 all in one beautifully designed app.
 
+> **v1.1.0 “Pro Tools”** — Private Vault with PIN, Duplicate Finder, Apps Manager,
+> ZIP browser, largest-folders analyzer, undo-delete, quick-access folders (SAF),
+> group-by-date, EXIF/audio metadata in Properties, and cancellable operations.
+
 ---
 
 ## ✨ Features
@@ -24,16 +28,29 @@ all in one beautifully designed app.
 - Powerful search across all volumes with instant results
 
 ### 🛠️ Tools
-- Copy / cut / paste with progress, multi-select batch actions
-- Rename, new folder, new file
-- **Trash / recycle bin** — deleted items are recoverable, restorable or erasable
-- **ZIP compress & extract** (with zip-slip protection)
+- Copy / cut / paste with progress **and cancel**, multi-select batch actions
+- Rename, new folder, new file, copy-path action
+- **Trash / recycle bin** — deleted items are recoverable, restorable or erasable,
+  with an **Undo** action in the snackbar right after deleting
+- **ZIP compress & extract** (with zip-slip protection) **plus a ZIP browser** —
+  inspect archive contents and extract only the entries you pick
 - Share single or multiple files, open with any app, install APKs
-- Properties dialog with size, dates, permissions and **MD5 / SHA-256 checksums**
-- **Storage analyzer** — biggest files + usage breakdown by category
+- Properties dialog with size, dates, permissions, **MD5 / SHA-256 checksums**,
+  **EXIF photo details** (camera, ISO, GPS…) and **audio tags** (title/artist/album/bitrate)
+- **Storage analyzer** — biggest files, **largest folders** + usage breakdown by category
+- **🔐 Private Vault** — PIN-protected hidden folder (`.XFileVault`, excluded from
+  Gallery/media apps) to hide sensitive files; change PIN or wipe the vault anytime
+- **👯 Duplicate Finder** — groups files by size then verifies MD5 checksums,
+  shows recoverable space and deletes true copies in bulk
+- **📱 Apps Manager** — every installed app with icon, version and APK size;
+  open, extract APK to `Download/XFileApps`, view app info or uninstall
+- **📁 Quick-access folders** — grant any folder with the system picker (SAF) and
+  pin it to Home for one-tap access
+- **Group by date** in list view (Today / Yesterday / This week / This month / Older)
 
 ### 🖼️ Built-in viewers
-- Image viewer: swipe pager, pinch zoom & pan, rotate, set wallpaper, share, delete
+- Image viewer: swipe pager, pinch zoom & pan, rotate **and save a rotated copy**,
+  set wallpaper, share, delete
 - Video player (Media3/ExoPlayer) with full controls
 - Audio player with playlist, seek bar, previous/next
 - Text/code viewer and a native PDF reader (page-by-page rendering)

@@ -387,7 +387,7 @@ fun AnalyzerScreen(
 ) {
     val state by vm.state.collectAsState()
 
-    LaunchedEffect(Unit) { vm.loadLargest(); vm.loadCategorySizes() }
+    LaunchedEffect(Unit) { vm.loadLargest(); vm.loadCategorySizes(); vm.loadLargestFolders() }
 
     val totalCategorized = state.categorySizes.values.sum().coerceAtLeast(1L)
 
@@ -455,6 +455,50 @@ fun AnalyzerScreen(
                                 AnimatedBar(size.toFloat() / totalCategorized.toFloat(), categoryColor(cat))
                                 Spacer(Modifier.height(12.dp))
                             }
+                    }
+                }
+            }
+
+            // Largest folders
+            item {
+                Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 1.dp) {
+                    Column(Modifier.padding(18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Largest folders", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            if (state.largestFoldersLoading) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        if (!state.largestFoldersLoading && state.largestFolders.isEmpty()) {
+                            Text(
+                                "No folder sizes yet.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            val maxFolderSize = state.largestFolders.firstOrNull()?.size?.coerceAtLeast(1L) ?: 1L
+                            state.largestFolders.take(10).forEach { folder ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { onOpenFile(folder) }.padding(vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    FileThumbnail(folder, Modifier.size(44.dp))
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(folder.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(folder.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Spacer(Modifier.height(5.dp))
+                                        AnimatedBar(
+                                            fraction = folder.size.toFloat() / maxFolderSize.toFloat(),
+                                            color = MaterialTheme.colorScheme.tertiary,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(FileFormatters.size(folder.size), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                     }
                 }
             }

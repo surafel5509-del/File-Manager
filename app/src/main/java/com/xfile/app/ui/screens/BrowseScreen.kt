@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.Refresh
@@ -75,6 +76,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -102,6 +104,8 @@ fun BrowseScreen(
     val sortMode by vm.sortMode.collectAsState()
     val showHidden by vm.showHidden.collectAsState()
     val favorites by vm.favorites.collectAsState()
+    val groupByDate by vm.groupByDate.collectAsState()
+    val context = LocalContext.current
 
     var showNewFolder by remember { mutableStateOf(false) }
     var showNewFile by remember { mutableStateOf(false) }
@@ -146,12 +150,21 @@ fun BrowseScreen(
                         IconButton(onClick = { vm.clearSelection() }) {
                             Icon(Icons.Filled.Close, contentDescription = "Cancel selection")
                         }
-                        Text(
-                            "${state.selected.size} selected",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f),
-                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "${state.selected.size} selected",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            val selSize = state.selectionItems.filter { !it.isDirectory }.sumOf { it.size }
+                            if (selSize > 0) {
+                                Text(
+                                    com.xfile.app.data.FileFormatters.size(selSize),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                         IconButton(onClick = { vm.selectAll() }) {
                             Icon(Icons.Filled.DoneAll, contentDescription = "Select all")
                         }
@@ -226,6 +239,18 @@ fun BrowseScreen(
                                         { Icon(Icons.Filled.Check, null) }
                                     } else null,
                                     onClick = { showOverflow = false; vm.setShowHidden(!showHidden) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Group by date") },
+                                    leadingIcon = { Icon(Icons.Filled.Sort, null) },
+                                    trailingIcon = if (groupByDate) {
+                                        { Icon(Icons.Filled.Check, null) }
+                                    } else null,
+                                    onClick = {
+                                        showOverflow = false
+                                        vm.setGroupByDate(!groupByDate)
+                                        if (!groupByDate) vm.setViewMode(ViewMode.LIST)
+                                    },
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Refresh") },
@@ -328,20 +353,50 @@ fun BrowseScreen(
                     }
                 }
                 else -> {
+                    val dateSections = remember(state.items, groupByDate) {
+                        val order = listOf("Today", "Yesterday", "This week", "This month", "Older")
+                        val grouped = state.items.groupBy { dateGroupLabel(it.modified) }
+                        order.mapNotNull { label -> grouped[label]?.let { label to it } }
+                    }
                     LazyColumn(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        items(state.items, key = { it.path }) { item ->
-                            FileListRow(
-                                item = item,
-                                selected = item.path in state.selected,
-                                selectionMode = selectionMode,
-                                isFavorite = item.path in favorites,
-                                onClick = { handleItemClick(item) },
-                                onLongClick = { handleItemLongClick(item) },
-                            )
+                        if (groupByDate) {
+                            val sections = dateSections
+                            sections.forEach { (label, sectionItems) ->
+                                item(key = "header-$label") {
+                                    Text(
+                                        label.uppercase(),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    )
+                                }
+                                items(sectionItems, key = { it.path }) { item ->
+                                    FileListRow(
+                                        item = item,
+                                        selected = item.path in state.selected,
+                                        selectionMode = selectionMode,
+                                        isFavorite = item.path in favorites,
+                                        onClick = { handleItemClick(item) },
+                                        onLongClick = { handleItemLongClick(item) },
+                                    )
+                                }
+                            }
+                        } else {
+                            items(state.items, key = { it.path }) { item ->
+                                FileListRow(
+                                    item = item,
+                                    selected = item.path in state.selected,
+                                    selectionMode = selectionMode,
+                                    isFavorite = item.path in favorites,
+                                    onClick = { handleItemClick(item) },
+                                    onLongClick = { handleItemLongClick(item) },
+                                )
+                            }
                         }
                     }
                 }
@@ -388,7 +443,7 @@ fun BrowseScreen(
                         .fillMaxWidth()
                         .padding(bottom = 84.dp),
                 ) {
-                    OperationIndicator(op.title, op.fraction, op.currentFile)
+                    OperationIndicator(op.title, op.fraction, op.currentFile, onCancel = { vm.cancelOperation() })
                 }
             }
         }
@@ -426,7 +481,22 @@ fun BrowseScreen(
                                     leadingIcon = { Icon(Icons.Filled.Info, null) },
                                     onClick = { showSelectionMore = false; vm.showProperties(singleSelected) },
                                 )
+                                DropdownMenuItem(
+                                    text = { Text("Copy path") },
+                                    leadingIcon = { Icon(Icons.Filled.ContentCopy, null) },
+                                    onClick = {
+                                        showSelectionMore = false
+                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("path", singleSelected.path))
+                                        vm.showMessage("Path copied")
+                                    },
+                                )
                             }
+                            DropdownMenuItem(
+                                text = { Text("Move to private vault") },
+                                leadingIcon = { Icon(Icons.Filled.Lock, null) },
+                                onClick = { showSelectionMore = false; vm.moveSelectionToVault() },
+                            )
                             DropdownMenuItem(
                                 text = {
                                     Text(
@@ -530,6 +600,8 @@ fun BrowseScreen(
             onComputeHash = { algo -> vm.computeHash(algo) },
             onToggleFavorite = { vm.toggleFavorite(propItem.path) },
             onDismiss = { vm.dismissProperties() },
+            exif = state.propertiesExif,
+            audio = state.propertiesAudio,
         )
     }
 }
@@ -593,6 +665,28 @@ private fun BreadcrumbBar(currentPath: String, onNavigate: (String) -> Unit) {
                 Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
             }
         }
+    }
+}
+
+private fun dateGroupLabel(timeMillis: Long): String {
+    if (timeMillis <= 0) return "Older"
+    val cal = java.util.Calendar.getInstance()
+    fun startOfDay(c: java.util.Calendar): Long {
+        val copy = c.clone() as java.util.Calendar
+        copy.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        copy.set(java.util.Calendar.MINUTE, 0)
+        copy.set(java.util.Calendar.SECOND, 0)
+        copy.set(java.util.Calendar.MILLISECOND, 0)
+        return copy.timeInMillis
+    }
+    val todayStart = startOfDay(cal)
+    val dayMs = 24L * 60 * 60 * 1000
+    return when {
+        timeMillis >= todayStart -> "Today"
+        timeMillis >= todayStart - dayMs -> "Yesterday"
+        timeMillis >= todayStart - 7 * dayMs -> "This week"
+        timeMillis >= todayStart - 30 * dayMs -> "This month"
+        else -> "Older"
     }
 }
 

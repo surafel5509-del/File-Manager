@@ -100,6 +100,50 @@ data class FileProperties(
     val hidden: Boolean,
 )
 
+/** A group of byte-identical files found by the Duplicate Finder. */
+data class DuplicateGroup(
+    val items: List<FileItem>,
+    val size: Long,
+    val hash: String,
+) {
+    /** Space recoverable by deleting all but one copy. */
+    val wastedBytes: Long get() = size * (items.size - 1).coerceAtLeast(0)
+}
+
+/** An installed application (Apps Manager). */
+data class AppInfoItem(
+    val label: String,
+    val packageName: String,
+    val sourceApkPath: String,
+    val versionName: String,
+    val isSystemApp: Boolean,
+    val firstInstallTime: Long,
+    val lastUpdateTime: Long,
+)
+
+/** One entry inside a ZIP archive (ZIP browser). */
+data class ZipEntryInfo(
+    val name: String,
+    val size: Long,
+    val isDirectory: Boolean,
+    val compressedSize: Long,
+)
+
+/** Audio tags read from a media file. */
+data class AudioMeta(
+    val title: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
+    val durationMs: Long = 0,
+    val bitrateKbps: Int = 0,
+)
+
+/** Snackbar undo payload after moving items to trash. */
+data class PendingUndo(
+    val items: List<TrashItem>,
+    val token: Int,
+)
+
 /** Progress of a long running operation (copy, compress, extract…). */
 data class OperationProgress(
     val title: String,

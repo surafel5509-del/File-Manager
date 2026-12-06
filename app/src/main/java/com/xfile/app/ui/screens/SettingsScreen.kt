@@ -25,8 +25,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sort
@@ -70,6 +72,8 @@ import com.xfile.app.viewmodel.FileViewModel
 fun SettingsScreen(
     vm: FileViewModel,
     onOpenTrash: () -> Unit,
+    onOpenVault: () -> Unit = {},
+    onOpenFolderPicker: () -> Unit = {},
 ) {
     val themeMode by vm.themeMode.collectAsState()
     val dynamicColor by vm.dynamicColor.collectAsState()
@@ -152,6 +156,16 @@ fun SettingsScreen(
                     title = "Open trash",
                     subtitle = "Restore or permanently delete",
                 ) { onOpenTrash() }
+                SettingsNavRow(
+                    icon = Icons.Filled.Lock,
+                    title = "Private vault",
+                    subtitle = "PIN-protected hidden folder",
+                ) { onOpenVault() }
+                SettingsNavRow(
+                    icon = Icons.Filled.FolderOpen,
+                    title = "Open any folder",
+                    subtitle = "Add a folder to quick access",
+                ) { onOpenFolderPicker() }
                 SettingsNavRow(
                     icon = Icons.Filled.Refresh,
                     title = "Clear thumbnail cache",

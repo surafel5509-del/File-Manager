@@ -23,6 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Android
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
@@ -95,9 +98,14 @@ fun HomeScreen(
     onOpenTrash: () -> Unit,
     onOpenAnalyzer: () -> Unit,
     onSearchClick: () -> Unit,
+    onOpenVault: () -> Unit = {},
+    onOpenDuplicates: () -> Unit = {},
+    onOpenApps: () -> Unit = {},
+    onOpenFolderPicker: () -> Unit = {},
 ) {
     val state by vm.state.collectAsState()
     val favorites by vm.favorites.collectAsState()
+    val safFolders by vm.safFolders.collectAsState()
 
     LaunchedEffect(Unit) {
         vm.loadCategorySizes()
@@ -273,6 +281,93 @@ fun HomeScreen(
                         modifier = Modifier.weight(1f),
                         onClick = { onOpenCategory(FileCategory.DOWNLOADS) },
                     )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ToolCard(
+                        title = "Vault",
+                        subtitle = "PIN-private files",
+                        icon = Icons.Filled.Lock,
+                        color = XFileViolet,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenVault,
+                    )
+                    ToolCard(
+                        title = "Duplicates",
+                        subtitle = "Free up space",
+                        icon = Icons.Filled.ContentCopy,
+                        color = Color(0xFFE94F7A),
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenDuplicates,
+                    )
+                    ToolCard(
+                        title = "Apps",
+                        subtitle = "Manage installed",
+                        icon = Icons.Filled.Android,
+                        color = Color(0xFF1FA85C),
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenApps,
+                    )
+                }
+            }
+        }
+
+        // ---------------------------------------------------- quick access (SAF)
+        item {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                Spacer(Modifier.height(14.dp))
+                SectionHeader("Quick access folders")
+            }
+        }
+        val quickFolders = safFolders.map { File(it) }.filter { it.exists() && it.isDirectory }
+        items(quickFolders, key = { it.absolutePath }) { folder ->
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clickable { onOpenFolder(folder.absolutePath) },
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 1.dp,
+            ) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(46.dp).background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(13.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Filled.Folder, null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(24.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(folder.name.ifBlank { folder.absolutePath }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(folder.absolutePath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    IconButton(onClick = { vm.removeSafFolder(folder.absolutePath) }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Remove quick access", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+        item {
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().clickable { onOpenFolderPicker() },
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                ) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Folder, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            "Open any folder on this device…",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
         }

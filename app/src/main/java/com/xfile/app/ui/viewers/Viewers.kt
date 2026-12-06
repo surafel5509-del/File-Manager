@@ -2,6 +2,8 @@ package com.xfile.app.ui.viewers
 
 import android.app.WallpaperManager
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.MediaScannerConnection
 import android.graphics.pdf.PdfRenderer
 import android.media.MediaPlayer
 import android.net.Uri
@@ -43,6 +45,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RotateRight
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -155,6 +158,11 @@ fun ImageViewerScreen(
                 IconButton(onClick = { rotation += 90f }) {
                     Icon(Icons.Filled.RotateRight, contentDescription = "Rotate", tint = Color.White)
                 }
+                IconButton(onClick = {
+                    saveRotatedCopy(context, current.file, ((rotation % 360f) + 360f) % 360f)
+                }) {
+                    Icon(Icons.Filled.Save, contentDescription = "Save rotated copy", tint = Color.White)
+                }
                 IconButton(onClick = { onShare(current) }) {
                     Icon(Icons.Filled.Share, contentDescription = "Share", tint = Color.White)
                 }
@@ -220,6 +228,40 @@ private fun decodeSampled(file: File, targetPx: Int): android.graphics.Bitmap? {
     while (opts.outWidth / sample > targetPx || opts.outHeight / sample > targetPx) sample *= 2
     val o2 = BitmapFactory.Options().apply { inSampleSize = sample }
     return BitmapFactory.decodeFile(file.absolutePath, o2)
+}
+
+private fun saveRotatedCopy(context: android.content.Context, file: File, degrees: Float) {
+    if (degrees == 0f) {
+        Toast.makeText(context, "Rotate the image first (⟳), then save", Toast.LENGTH_SHORT).show()
+        return
+    }
+    Thread {
+        try {
+            val bmp = decodeSampled(file, 2048) ?: throw IllegalStateException("decode failed")
+            val matrix = Matrix().apply { postRotate(degrees) }
+            val rotated = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+            val outDir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "XFile")
+            outDir.mkdirs()
+            val base = file.name.substringBeforeLast('.', file.name)
+            var outFile = File(outDir, "${base}_rotated.jpg")
+            var i = 1
+            while (outFile.exists()) {
+                outFile = File(outDir, "${base}_rotated ($i).jpg")
+                i++
+            }
+            java.io.FileOutputStream(outFile).use { out ->
+                rotated.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out)
+            }
+            MediaScannerConnection.scanFile(context, arrayOf(outFile.absolutePath), arrayOf("image/jpeg"), null)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                Toast.makeText(context, "Saved to Pictures/XFile", Toast.LENGTH_SHORT).show()
+            }
+        } catch (e: Exception) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                Toast.makeText(context, "Could not save rotated copy", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }.start()
 }
 
 private fun setAsWallpaper(context: android.content.Context, file: File) {
