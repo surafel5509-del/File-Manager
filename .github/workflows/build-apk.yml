@@ -49,7 +49,19 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build debug APK
-        run: ./gradlew assembleDebug --stacktrace
+        run: |
+          set +e
+          ./gradlew assembleDebug --stacktrace > build-output.txt 2>&1
+          STATUS=$?
+          echo "## Build output (tail)" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          tail -n 250 build-output.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -E "^e: |error:|FAILURE:|What went wrong|Could not|Failed to|Unresolved|Caused by" build-output.txt | head -n 120 | while IFS= read -r line; do
+            clean=$(printf '%s' "$line" | tr -d '\r' | cut -c1-500)
+            echo "::error::$clean"
+          done
+          exit $STATUS
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -57,6 +69,25 @@ jobs:
           name: XFile-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Report build failure to commit
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tail -n 400 build-output.txt > /tmp/failure-body.md 2>/dev/null || echo "No build output captured" > /tmp/failure-body.md
+          {
+            echo "### XFile APK build failed"
+            echo ""
+            echo "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo ""
+            echo '```'
+            cat /tmp/failure-body.md
+            echo '```'
+          } > /tmp/comment-body.md
+          gh api -X POST "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -F body=@/tmp/comment-body.md \
+            || gh issue create --title "Build failure ${{ github.run_id }}" --body-file /tmp/comment-body.md \
+            || echo "Could not report failure"
 
       - name: Upload build output
         if: always()
