@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- XFile folder mark -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,30 L46,30 L54,40 L80,40 Q86,40 86,46 L86,76 Q86,82 80,82 L28,82 Q22,82 22,76 L22,36 Q22,30 28,30 Z" />
+    <path
+        android:fillColor="#6D4AFF"
+        android:pathData="M44,52 L52,60 L44,68 L48.5,72.5 L56.5,64.5 L64.5,72.5 L69,68 L61,60 L69,52 L64.5,47.5 L56.5,55.5 L48.5,47.5 Z" />
+</vector>
