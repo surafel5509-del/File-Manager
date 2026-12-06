@@ -258,7 +258,11 @@ fun XFileRoot(vm: FileViewModel) {
 
     fun openFile(item: FileItem) {
         when (item.kind) {
-            FileKind.FOLDER -> openFolder(item.path)
+            FileKind.FOLDER -> {
+                tab = Tab.FILES
+                overlay = null
+                vm.openFolder(item.path)
+            }
             FileKind.IMAGE -> {
                 val playlist = siblingPlaylist(item, FileKind.IMAGE)
                 val idx = playlist.indexOfFirst { it.path == item.path }.coerceAtLeast(0)

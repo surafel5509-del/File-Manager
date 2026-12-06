@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
@@ -790,7 +791,7 @@ fun OperationIndicator(title: String, fraction: Float, currentFile: String, onCa
                     Spacer(Modifier.width(6.dp))
                     androidx.compose.material3.IconButton(onClick = onCancel, modifier = Modifier.size(36.dp)) {
                         Icon(
-                            androidx.compose.material.icons.Icons.Filled.Close,
+                            Icons.Filled.Close,
                             contentDescription = "Cancel operation",
                         )
                     }

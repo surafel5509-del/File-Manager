@@ -1101,7 +1101,7 @@ class FileRepository(private val context: Context) {
             add("Model", android.media.ExifInterface.TAG_MODEL)
             add("Taken", android.media.ExifInterface.TAG_DATETIME_ORIGINAL)
             add("Software", android.media.ExifInterface.TAG_SOFTWARE)
-            add("ISO", android.media.ExifInterface.TAG_ISOSPEED_RATINGS)
+            add("ISO", "ISOSpeedRatings")
             add("Focal length", android.media.ExifInterface.TAG_FOCAL_LENGTH)
             add("Aperture", android.media.ExifInterface.TAG_F_NUMBER)
             add("Exposure", android.media.ExifInterface.TAG_EXPOSURE_TIME)
