@@ -53,10 +53,10 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      - name: Upload build logs on failure
-        if: failure()
+      - name: Upload build output
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-logs
-          path: app/build/reports/
+          name: build-output
+          path: build-output.txt
           if-no-files-found: ignore
