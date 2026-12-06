@@ -573,10 +573,21 @@ private fun BreadcrumbBar(currentPath: String, onNavigate: (String) -> Unit) {
                     )
                 }
             } else {
-                AssistChip(
-                    onClick = { onNavigate(segPath) },
-                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                )
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                        .clickable { onNavigate(segPath) }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             if (!isLast) {
                 Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
